@@ -4,7 +4,9 @@
 
 **已公开**
 - 工具包：github.com/rytjy/backtest-audit-kit
-  （纯标准库 Python · 4 个检查器 · 18 个测试全绿 · 4 个真实案例 + 复现脚本）
+  （纯标准库 Python · 4 个检查器 · 18 个测试全绿 · 12 个公开案例）
+- **案例库**：https://rytjy.github.io/backtest-audit-kit/
+  —— 12 个可复现案例（前视 / 会计 / 成本 / 统计 / 口径 / 链上收益），每个带机制、关键数字、复现方式；含一次自查误报
 - 方法（修复核对）：github.com/rytjy/ov-harness
   —— 「修复报告里声称的 fix commit，真的在受审代码里吗？」（中英双语 · 可运行脚本）
 
