@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Case 10 — the account that comes back from the dead</title>
+<meta name="description" content="Twelve reproducible cases of backtests that lied: look-ahead, accounting, costs, statistics, semantics.">
+<style>
+:root{--ink:#101820;--paper:#f6f3ec;--card:#fffdf8;--amber:#c8963e;--teal:#1f6f5c;--muted:#6e6a63;--line:#ddd6c8}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--teal);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
+header.hero{background:var(--ink);color:#fff;padding:64px 0 56px;border-bottom:6px solid var(--amber)}
+.eyebrow{font-size:11px;letter-spacing:.18em;color:#c9c2b4;text-transform:uppercase}
+h1{font:700 52px/1.05 Georgia,"Times New Roman",serif;margin:14px 0 12px;letter-spacing:-.01em}
+.sub{font-size:19px;color:#e7dfd0;max-width:760px;margin:0}
+.hero .links{margin-top:26px;display:flex;gap:18px;flex-wrap:wrap;font-size:14px}
+.hero .links a{color:#fff;border-bottom:1px solid rgba(255,255,255,.35);padding-bottom:2px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
+.stat{background:var(--paper);padding:22px 24px}
+.stat b{display:block;font:700 30px/1 Georgia,serif;color:var(--amber)}
+.stat span{font-size:12px;color:var(--muted);letter-spacing:.04em}
+main{padding:48px 0 72px}
+.intro{display:flex;justify-content:space-between;gap:40px;align-items:flex-end;margin-bottom:34px;flex-wrap:wrap}
+.intro h2{font:700 30px/1.15 Georgia,serif;margin:0 0 8px}
+.intro p{margin:0;color:var(--muted);max-width:680px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.card{background:var(--card);border:1px solid var(--line);padding:22px 22px 18px;display:flex;flex-direction:column;min-height:250px}
+.card:hover{border-color:var(--amber)}
+.num{font:700 13px/1 Georgia,serif;color:var(--amber);letter-spacing:.08em}
+.cat{display:inline-block;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-top:10px}
+.card h3{font:700 19px/1.25 Georgia,serif;margin:8px 0 10px}
+.card p{font-size:13.5px;color:#3f3b35;margin:0 0 16px}
+.metric{margin-top:auto;font:700 13px/1 "SFMono-Regular",Consolas,monospace;color:var(--teal);border-top:1px solid var(--line);padding-top:12px}
+.metric span{color:var(--muted);font-weight:400;font-family:inherit}
+footer{border-top:1px solid var(--line);padding:28px 0 48px;color:var(--muted);font-size:13px}
+.note{background:#efe9dc;border-left:3px solid var(--amber);padding:16px 18px;font-size:13.5px;margin:34px 0 0;color:#3f3b35}
+article{max-width:820px;margin:0 auto;padding:44px 0 72px}
+article h1{font:700 38px/1.15 Georgia,serif;color:var(--ink)}
+article h2{font:700 24px/1.25 Georgia,serif;margin-top:38px;border-top:1px solid var(--line);padding-top:22px}
+article h3{font:700 19px/1.3 Georgia,serif;margin-top:26px}
+article p,article li{color:#2a2723}
+article code{background:#ece5d8;padding:1px 5px;font-size:.9em}
+article pre{background:#141c24;color:#ece5d8;padding:16px 18px;overflow:auto;font-size:13px;line-height:1.55;border-left:3px solid var(--amber)}
+article pre code{background:none;padding:0;color:inherit}
+article table{border-collapse:collapse;width:100%;margin:18px 0;font-size:13.5px}
+article th,article td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+article th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+article blockquote{border-left:3px solid var(--line);margin:18px 0;padding:2px 0 2px 16px;color:var(--muted)}
+.topbar{background:var(--ink);color:#fff;padding:14px 0;font-size:13px}
+.topbar .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.topbar a{color:#fff}
+.crumb{color:#c9c2b4}
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,1fr)}.stats{grid-template-columns:repeat(2,1fr)}h1{font-size:38px}}
+@media(max-width:600px){.grid{grid-template-columns:1fr}article h1{font-size:30px}}
+</style></head>
+<body>
+<div class="topbar"><div class="wrap"><span class="crumb">Backtest case library</span><span><a href="../index.html">All cases</a> · <a href="https://github.com/rytjy/backtest-audit-kit">GitHub</a> · <a href="https://pypi.org/project/backtest-audit-kit/">PyPI</a></span></div></div>
+<article>
+<p class="eyebrow" style="color:#6e6a63">Case 10 · Simulation</p>
+<h1>Case 10 — the account that comes back from the dead</h1>
+<blockquote>
+<p>Scope: this case is about a <em>simulation</em> bug, not a market claim. It shows how a
+one-line ruin guard turns a wiped account into a survivor, and how to detect the
+shape statically. Reproduce with <code>auditkit/checks/bust_revival.py</code>.</p>
+</blockquote>
+<h2>The shape</h2>
+<pre><code class="language-python">cap = 1.0
+for r in returns:
+    cap *= (1 + lev * r)
+    if cap &lt;= 0:
+        cap = 0.01          # &lt;-- the account is revived at 1% and keeps trading
+</code></pre>
+<p>A leveraged path that loses more than the margin is <em>over</em>. Resetting the balance to
+1% of the starting capital does two things at once:</p>
+<ol>
+<li>it makes the bust invisible in the equity curve (the account simply continues), and</li>
+<li>it lets later winners compound from a fresh stake, which the real account never had.</li>
+</ol>
+<p>The same bug appears as a floor: <code>cap = max(cap * (1 + r), 0.01)</code>.</p>
+<h2>What it did to one of our own engines</h2>
+<p><code>bt_withdraw_design.py</code> (5x, 487 events, forward 24h returns rebuilt after the
+column-semantics bug in case 8). With the revival floor kept, the withdrawal rules
+looked like this (median total wealth, 216 year-block permutations):</p>
+<table>
+<thead>
+<tr>
+<th>rule</th>
+<th style="text-align: right;">with <code>cap = 0.01</code> floor</th>
+<th style="text-align: right;">with "stop when ruined"</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A no withdrawal</td>
+<td style="text-align: right;">0.2x</td>
+<td style="text-align: right;">0.00x (99.5% bust at K=1)</td>
+</tr>
+<tr>
+<td>B withdraw 1x at 2x</td>
+<td style="text-align: right;">23.0x</td>
+<td style="text-align: right;">1.00x</td>
+</tr>
+<tr>
+<td>C1 withdraw above 2x</td>
+<td style="text-align: right;">32.2x</td>
+<td style="text-align: right;">0.17x</td>
+</tr>
+<tr>
+<td>C2 above 3x</td>
+<td style="text-align: right;">42.9x</td>
+<td style="text-align: right;">0.00x</td>
+</tr>
+<tr>
+<td>C3 above 5x</td>
+<td style="text-align: right;">64.9x</td>
+<td style="text-align: right;">0.00x</td>
+</tr>
+<tr>
+<td>C4 above 10x</td>
+<td style="text-align: right;">116.8x</td>
+<td style="text-align: right;">0.00x</td>
+</tr>
+<tr>
+<td>D ladder 2/4/8</td>
+<td style="text-align: right;">25.2x</td>
+<td style="text-align: right;">1.09x</td>
+</tr>
+</tbody>
+</table>
+<p>The left column is the bug. The right column is the same rules with a single change:
+a wiped position loses its margin and the account stops. At 5x with intrabar
+liquidation, K=1..5 busts in 42–99.5% of paths; only a 1/10-sized book (K=10) survives.</p>
+<h2>Detection</h2>
+<p><code>bust_revival</code> parses with <code>ast</code> and flags two shapes:</p>
+<ul>
+<li><code>REVIVAL_ASSIGN</code> — an assignment to a small positive constant inside an <code>if</code> that
+  compares the same variable to zero. <code>HIGH</code> when the variable is multiplied
+  (compounded) in the same function, otherwise <code>MEDIUM</code>.</li>
+<li><code>REVIVAL_CLAMP</code> — <code>x = max(expr, 0.01)</code>. A floor of <code>1e-9</code> is a division guard and
+  is deliberately <strong>not</strong> flagged; the cutoff is <code>0.1</code>.</li>
+</ul>
+<p>On three of our own source trees (excluding virtualenvs) it found <strong>36 files</strong>,
+<strong>8 HIGH</strong>, <strong>51 MEDIUM</strong>, one parse error. The HIGH files are the compounded
+engines; the MEDIUM ones are mostly per-trade floors that need a human look.</p>
+<h2>Why a linter and not a proof</h2>
+<p>A tiny floor is sometimes legitimate: <code>price = max(price, 1e-9)</code> guards a division.
+The detector cannot tell intent. It points at the line, and the reviewer answers one
+question: <em>if this account were ruined here, should the next bar still trade?</em></p>
+<p>If the answer is no, return 0 — do not hand it 1%.</p>
+<h2>Reproduce</h2>
+<pre><code class="language-bash">python3 -m unittest tests.test_bust_revival -v
+python3 - &lt;&lt;&quot;PY&quot;
+from auditkit.checks import bust_revival
+print(bust_revival.detect_file(&quot;path/to/engine.py&quot;))
+PY
+</code></pre>
+<p style="margin-top:40px"><a href="../index.html">← All cases</a> &nbsp;·&nbsp; <a href="https://github.com/rytjy/backtest-audit-kit/blob/main/cases/case10_bust_revival.md">Source on GitHub</a></p>
+</article>
+<footer><div class="wrap">MIT licensed. No signals, no return promises, no access to funds. Each case states its own scope and provenance.</div></footer>
+</body></html>

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Case 4 (bonus) — Statistical inflation: 5-minute bars fake your sample size</title>
+<meta name="description" content="Twelve reproducible cases of backtests that lied: look-ahead, accounting, costs, statistics, semantics.">
+<style>
+:root{--ink:#101820;--paper:#f6f3ec;--card:#fffdf8;--amber:#c8963e;--teal:#1f6f5c;--muted:#6e6a63;--line:#ddd6c8}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--teal);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
+header.hero{background:var(--ink);color:#fff;padding:64px 0 56px;border-bottom:6px solid var(--amber)}
+.eyebrow{font-size:11px;letter-spacing:.18em;color:#c9c2b4;text-transform:uppercase}
+h1{font:700 52px/1.05 Georgia,"Times New Roman",serif;margin:14px 0 12px;letter-spacing:-.01em}
+.sub{font-size:19px;color:#e7dfd0;max-width:760px;margin:0}
+.hero .links{margin-top:26px;display:flex;gap:18px;flex-wrap:wrap;font-size:14px}
+.hero .links a{color:#fff;border-bottom:1px solid rgba(255,255,255,.35);padding-bottom:2px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border-bottom:1px solid var(--line)}
+.stat{background:var(--paper);padding:22px 24px}
+.stat b{display:block;font:700 30px/1 Georgia,serif;color:var(--amber)}
+.stat span{font-size:12px;color:var(--muted);letter-spacing:.04em}
+main{padding:48px 0 72px}
+.intro{display:flex;justify-content:space-between;gap:40px;align-items:flex-end;margin-bottom:34px;flex-wrap:wrap}
+.intro h2{font:700 30px/1.15 Georgia,serif;margin:0 0 8px}
+.intro p{margin:0;color:var(--muted);max-width:680px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.card{background:var(--card);border:1px solid var(--line);padding:22px 22px 18px;display:flex;flex-direction:column;min-height:250px}
+.card:hover{border-color:var(--amber)}
+.num{font:700 13px/1 Georgia,serif;color:var(--amber);letter-spacing:.08em}
+.cat{display:inline-block;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-top:10px}
+.card h3{font:700 19px/1.25 Georgia,serif;margin:8px 0 10px}
+.card p{font-size:13.5px;color:#3f3b35;margin:0 0 16px}
+.metric{margin-top:auto;font:700 13px/1 "SFMono-Regular",Consolas,monospace;color:var(--teal);border-top:1px solid var(--line);padding-top:12px}
+.metric span{color:var(--muted);font-weight:400;font-family:inherit}
+footer{border-top:1px solid var(--line);padding:28px 0 48px;color:var(--muted);font-size:13px}
+.note{background:#efe9dc;border-left:3px solid var(--amber);padding:16px 18px;font-size:13.5px;margin:34px 0 0;color:#3f3b35}
+article{max-width:820px;margin:0 auto;padding:44px 0 72px}
+article h1{font:700 38px/1.15 Georgia,serif;color:var(--ink)}
+article h2{font:700 24px/1.25 Georgia,serif;margin-top:38px;border-top:1px solid var(--line);padding-top:22px}
+article h3{font:700 19px/1.3 Georgia,serif;margin-top:26px}
+article p,article li{color:#2a2723}
+article code{background:#ece5d8;padding:1px 5px;font-size:.9em}
+article pre{background:#141c24;color:#ece5d8;padding:16px 18px;overflow:auto;font-size:13px;line-height:1.55;border-left:3px solid var(--amber)}
+article pre code{background:none;padding:0;color:inherit}
+article table{border-collapse:collapse;width:100%;margin:18px 0;font-size:13.5px}
+article th,article td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+article th{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+article blockquote{border-left:3px solid var(--line);margin:18px 0;padding:2px 0 2px 16px;color:var(--muted)}
+.topbar{background:var(--ink);color:#fff;padding:14px 0;font-size:13px}
+.topbar .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.topbar a{color:#fff}
+.crumb{color:#c9c2b4}
+@media(max-width:900px){.grid{grid-template-columns:repeat(2,1fr)}.stats{grid-template-columns:repeat(2,1fr)}h1{font-size:38px}}
+@media(max-width:600px){.grid{grid-template-columns:1fr}article h1{font-size:30px}}
+</style></head>
+<body>
+<div class="topbar"><div class="wrap"><span class="crumb">Backtest case library</span><span><a href="../index.html">All cases</a> · <a href="https://github.com/rytjy/backtest-audit-kit">GitHub</a> · <a href="https://pypi.org/project/backtest-audit-kit/">PyPI</a></span></div></div>
+<article>
+<p class="eyebrow" style="color:#6e6a63">Case 4 · Statistics</p>
+<h1>Case 4 (bonus) — Statistical inflation: 5-minute bars fake your sample size</h1>
+<p><strong>Symptom.</strong> A signal's edge looked overwhelming: an enormous t-statistic
+(t = 15.60) over hundreds of "independent" observations. Live, it was noise.</p>
+<p><strong>Root cause.</strong> The strategy fired a cluster of entries as a market crashed —
+a dozen-plus consecutive 5-minute bars, each treated as a separate, independent
+sample. The same one market event was counted 11 times, inflating the effective
+sample size roughly <strong>11x</strong> and collapsing the standard error. The
+t-statistic was an artefact of overlapping, autocorrelated observations.</p>
+<p><strong>What the fix changed.</strong> De-duplicate signals: after an entry, impose a
+<strong>24-hour cooldown</strong> so one event yields one observation.</p>
+<table>
+<thead>
+<tr>
+<th>Variant</th>
+<th>Observations (n)</th>
+<th>t-statistic</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Raw 5-minute clustering (buggy)</td>
+<td>inflated ~11x</td>
+<td><strong>15.60</strong></td>
+</tr>
+<tr>
+<td>After 24h cooldown de-dup (fixed)</td>
+<td>526</td>
+<td><strong>1.75</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Bottom line.</strong> Same signal, same market, same period: <strong>t = 15.60 → t = 1.75</strong>.
+The "edge" was overlapping samples. Any time your <code>n</code> is a count of bars rather
+than a count of <em>independent events</em>, the significance test is invalid.</p>
+<p><em>This case is included as a bonus; the shipped checker set focuses on
+look-ahead, ledger invariants, mutation coverage and costs. De-duplication is a
+one-line assertion in the harness and is left to the operator.</em></p>
+<p style="margin-top:40px"><a href="../index.html">← All cases</a> &nbsp;·&nbsp; <a href="https://github.com/rytjy/backtest-audit-kit/blob/main/cases/case4_sample_inflation.md">Source on GitHub</a></p>
+</article>
+<footer><div class="wrap">MIT licensed. No signals, no return promises, no access to funds. Each case states its own scope and provenance.</div></footer>
+</body></html>
