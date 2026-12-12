@@ -8,6 +8,8 @@ returns; it finds the four ways a backtest most often lies.
 
 **[Case library →](https://rytjy.github.io/backtest-audit-kit/)** — twelve reproducible ways a backtest lies, each with the mechanism, the number, and the repro.
 
+**[Stories →](https://rytjy.github.io/backtest-audit-kit/stories/)** — three worked examples: a protocol defect found and fixed, a merged covariance-estimator PR, and a released PnL reconciliation tool.
+
 > **回测审计 / 策略代码复核** — 一条路径，一份书面报告，48 小时。
 > **¥199 / $29**，查不出可复现的问题不收钱。给我一份交易 CSV、一段回测脚本、或一个引擎文件都行。
 > 详情与边界 → [PORTFOLIO.md](PORTFOLIO.md) · 邮箱 **gbbggjvf@gmail.com**
