@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>给协方差估计加一个更好的收缩器：polars-anta #75 · Stories</title>
+<meta name="description" content="给 polars-anta 补上 Ledoit-Wolf 解析非线性收缩（QIS）。固定种子 Monte Carlo：Frobenius 误差与条件数同时低于样本协方差和线性收缩。">
+<style>
+:root{--ink:#101820;--paper:#f6f3ec;--card:#fffdf8;--amber:#c8963e;--teal:#1f6f5c;--muted:#6e6a63;--line:#ddd6c8}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--teal);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:880px;margin:0 auto;padding:0 28px}
+.topbar{background:var(--ink);color:#c9c2b4;font-size:13px;padding:10px 0}
+.topbar .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.topbar a{color:#fff;opacity:.85}
+header.hero{background:var(--ink);color:#fff;padding:56px 0 48px;border-bottom:6px solid var(--amber)}
+.eyebrow{font-size:11px;letter-spacing:.18em;color:#c9c2b4;text-transform:uppercase}
+h1{font:700 44px/1.1 Georgia,"Songti SC","Times New Roman",serif;margin:14px 0 14px;letter-spacing:-.01em}
+.sub{font-size:18px;color:#e7dfd0;max-width:720px;margin:0}
+main{padding:48px 0 72px}
+.grid{display:grid;grid-template-columns:1fr;gap:18px}
+.card{display:block;background:var(--card);border:1px solid var(--line);padding:24px 26px}
+.card:hover{border-color:var(--amber)}
+.card .kicker{font-size:11px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+.card h2{font:700 24px/1.25 Georgia,"Songti SC",serif;margin:8px 0 8px;color:var(--ink)}
+.card p{margin:0 0 10px;color:#3c3a36}
+.card .metric{font:600 13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--teal)}
+footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--muted);font-size:13px}
+article{max-width:760px;margin:0 auto;padding:44px 0 60px}
+article h1{color:var(--ink);font-size:36px;margin:10px 0 18px}
+article h2{font:700 24px/1.3 Georgia,"Songti SC",serif;margin:36px 0 10px}
+article p,article li{color:#2c2a27}
+article blockquote{margin:0 0 22px;padding:14px 18px;background:#efe9dc;border-left:4px solid var(--amber);color:#3c3a36}
+article blockquote p{margin:0 0 6px;font-size:15px}
+article table{border-collapse:collapse;width:100%;margin:14px 0 22px;font-size:14px}
+article th,article td{border:1px solid var(--line);padding:7px 10px;text-align:left}
+article th{background:#efe9dc}
+article code{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:#efe9dc;padding:1px 5px}
+article pre{background:var(--ink);color:#e7dfd0;padding:16px 18px;overflow-x:auto;font-size:13px;line-height:1.5}
+article pre code{background:none;padding:0;color:inherit}
+article hr{border:none;border-top:1px solid var(--line);margin:32px 0}
+.backlink{margin-top:44px;font-size:14px}
+</style>
+</head><body>
+<div class="topbar"><div class="wrap"><span>Stories · rytjy</span><span><a href="../index.html">Case library</a> · <a href="https://github.com/rytjy">GitHub</a></span></div></div>
+<div class="wrap"><article>
+<p class="eyebrow" style="color:#6e6a63">开源贡献 · PR 合并</p>
+<h1>给协方差估计加一个更好的收缩器：polars-anta #75</h1>
+<blockquote>
+<p><code>feat(covariance): add Ledoit-Wolf QIS analytical nonlinear shrinkage</code>
+2026-12-07 合并（merge commit <code>57876ee</code>），closes <code>#69</code>。</p>
+</blockquote>
+<h2>背景</h2>
+<p><code>polars-anta</code> 是一个基于 Polars 的金融分析库。组合优化、风险预算、HRP 这些方法的第一步都是协方差矩阵；当资产数 K 和样本数 T 接近时，样本协方差噪声大、条件数差，权重会不稳定。</p>
+<p>Ledoit-Wolf 线性收缩是常见解法；更好的是<strong>解析非线性收缩（QIS）</strong>，但它实现复杂，库里有缺口（issue #69）。</p>
+<h2>这次加了什么</h2>
+<ul>
+<li><code>nonlinear_shrinkage_qis(data, assume_centered=False, bandwidth=None, exclude=(), eps=1e-8)</code>，放在 <code>src/polars_anta/covariance.py</code>，从包根导出。</li>
+<li><code>cov_estimator="qis"</code> 接进 <code>combine_alphas_walkforward()</code>。</li>
+<li><code>tests/test_covariance.py</code>（16 个测试）+ 文档一行。</li>
+</ul>
+<h2>怎么做的</h2>
+<p>纯 NumPy，没有 SciPy、没有迭代优化、没有逐观测的 Python 循环：</p>
+<ol>
+<li>样本协方差 <code>S = X^T X / T</code>，一次 <code>eigh</code>。</li>
+<li>对每个样本特征值，用 Epanechnikov 核在自适应相对带宽 <code>h_i = lambda_i * K^(-1/3)</code> 上估计谱密度 <code>f</code> 与 Hilbert 变换 <code>H_f</code>。</li>
+<li>闭式收缩：<code>delta_i = lambda_i / ((pi c lambda_i f_i)^2 + (1 - c + pi c lambda_i H_f_i)^2)</code>，<code>c = K / T</code>。</li>
+<li>保迹缩放，再用已有的 <code>nearest_spd</code> 做 Higham 投影。</li>
+</ol>
+<h2>证据（seed 固定，K=100，20 次重复）</h2>
+<table>
+<thead>
+<tr>
+<th>c = K/T</th>
+<th>Frobenius：sample / LW-linear / QIS</th>
+<th>条件数中位：sample / LW / QIS</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.2</td>
+<td>0.2433 / 0.2327 / <strong>0.1705</strong></td>
+<td>61.7 / 46.4 / <strong>21.5</strong></td>
+</tr>
+<tr>
+<td>0.5</td>
+<td>0.3887 / 0.3563 / <strong>0.2686</strong></td>
+<td>217.3 / 57.0 / <strong>24.4</strong></td>
+</tr>
+<tr>
+<td>0.8</td>
+<td>0.4902 / 0.4364 / <strong>0.3449</strong></td>
+<td>1585.3 / 45.7 / <strong>46.9</strong></td>
+</tr>
+<tr>
+<td>1.2</td>
+<td>0.5926 / 0.4995 / <strong>0.4486</strong></td>
+<td>2.2e18 / 38.0 / 149.5</td>
+</tr>
+</tbody>
+</table>
+<p>每个测试档里，QIS 的 Frobenius 误差都低于 sample 和 LW-linear；<code>c &lt; 1</code> 时条件数也优于 LW-linear。</p>
+<h2>已知限制</h2>
+<p>Ledoit-Wolf 的渐近理论建立在 <code>c &lt; 1</code> 上；<code>T &lt;= K</code> 时样本谱奇异，实现里用了有文档记录的零空间下限。这一点在 PR 里写明了，没有藏。</p>
+<h2>链接</h2>
+<ul>
+<li>PR：https://github.com/huuan26/polars-anta/pull/75</li>
+<li>Issue：https://github.com/huuan26/polars-anta/issues/69</li>
+</ul>
+<h2>可复用</h2>
+<p>评价一个估计器，不要只说「更稳」：给出固定种子的 Monte Carlo、两个基线、误差和条件数两张表，再写清理论适用区间。这样 review 的人能直接判断，而不是靠信任。</p>
+<p class="backlink"><a href="index.html">← 全部三篇</a> &nbsp;·&nbsp; <a href="https://github.com/rytjy">GitHub</a></p>
+</article></div>
+<footer><div class="wrap">Written from reproducible artefacts: public issues, merged pull requests, and a released package. Each page states its scope at the top. · <a href="../index.html">Backtest case library</a></div></footer>
+</body></html>

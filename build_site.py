@@ -118,7 +118,7 @@ def page(title, body, depth=0):
 <meta name="description" content="Twelve reproducible cases of backtests that lied: look-ahead, accounting, costs, statistics, semantics.">
 <style>{CSS}</style></head>
 <body>
-<div class="topbar"><div class="wrap"><span class="crumb">Backtest case library</span><span><a href="{prefix}index.html">All cases</a> · <a href="{GH}">GitHub</a> · <a href="https://pypi.org/project/backtest-audit-kit/">PyPI</a></span></div></div>
+<div class="topbar"><div class="wrap"><span class="crumb">Backtest case library</span><span><a href="{prefix}index.html">All cases</a> · <a href="{prefix}stories/index.html">Stories</a> · <a href="{GH}">GitHub</a> · <a href="https://pypi.org/project/backtest-audit-kit/">PyPI</a></span></div></div>
 {body}
 <footer><div class="wrap">MIT licensed. No signals, no return promises, no access to funds. Each case states its own scope and provenance.</div></footer>
 </body></html>"""
@@ -154,7 +154,7 @@ hero = f"""<header class="hero"><div class="wrap">
 <div class="eyebrow">Backtest audit kit · public case library</div>
 <h1>Twelve ways a backtest lies.</h1>
 <p class="sub">Each case shows the mechanism, the number, and how to reproduce the finding. No signals. No return promises. Just checks.</p>
-<div class="links"><a href="{GH}">Repository</a><a href="https://pypi.org/project/backtest-audit-kit/">pip install backtest-audit-kit</a><a href="{GH}/blob/main/PORTFOLIO.md">Portfolio</a></div>
+<div class="links"><a href="stories/index.html">Stories</a><a href="{GH}">Repository</a><a href="https://pypi.org/project/backtest-audit-kit/">pip install backtest-audit-kit</a><a href="{GH}/blob/main/PORTFOLIO.md">Portfolio</a></div>
 </div></header>
 <div class="stats"><div class="wrap" style="display:contents">
 <div class="stat"><b>12</b><span>CASES</span></div>

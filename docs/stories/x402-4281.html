@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>一个字段，两种失败：x402 `amount` 校验缺口 · Stories</title>
+<meta name="description" content="x402 的 amount 字段声明为 str 却从不校验：三种输入抛裸 ValueError，另外三种被静默接受。报告 #4281，修复 #4291 于次日合并。">
+<style>
+:root{--ink:#101820;--paper:#f6f3ec;--card:#fffdf8;--amber:#c8963e;--teal:#1f6f5c;--muted:#6e6a63;--line:#ddd6c8}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.7 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--teal);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:880px;margin:0 auto;padding:0 28px}
+.topbar{background:var(--ink);color:#c9c2b4;font-size:13px;padding:10px 0}
+.topbar .wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.topbar a{color:#fff;opacity:.85}
+header.hero{background:var(--ink);color:#fff;padding:56px 0 48px;border-bottom:6px solid var(--amber)}
+.eyebrow{font-size:11px;letter-spacing:.18em;color:#c9c2b4;text-transform:uppercase}
+h1{font:700 44px/1.1 Georgia,"Songti SC","Times New Roman",serif;margin:14px 0 14px;letter-spacing:-.01em}
+.sub{font-size:18px;color:#e7dfd0;max-width:720px;margin:0}
+main{padding:48px 0 72px}
+.grid{display:grid;grid-template-columns:1fr;gap:18px}
+.card{display:block;background:var(--card);border:1px solid var(--line);padding:24px 26px}
+.card:hover{border-color:var(--amber)}
+.card .kicker{font-size:11px;letter-spacing:.14em;color:var(--muted);text-transform:uppercase}
+.card h2{font:700 24px/1.25 Georgia,"Songti SC",serif;margin:8px 0 8px;color:var(--ink)}
+.card p{margin:0 0 10px;color:#3c3a36}
+.card .metric{font:600 13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--teal)}
+footer{border-top:1px solid var(--line);padding:26px 0 40px;color:var(--muted);font-size:13px}
+article{max-width:760px;margin:0 auto;padding:44px 0 60px}
+article h1{color:var(--ink);font-size:36px;margin:10px 0 18px}
+article h2{font:700 24px/1.3 Georgia,"Songti SC",serif;margin:36px 0 10px}
+article p,article li{color:#2c2a27}
+article blockquote{margin:0 0 22px;padding:14px 18px;background:#efe9dc;border-left:4px solid var(--amber);color:#3c3a36}
+article blockquote p{margin:0 0 6px;font-size:15px}
+article table{border-collapse:collapse;width:100%;margin:14px 0 22px;font-size:14px}
+article th,article td{border:1px solid var(--line);padding:7px 10px;text-align:left}
+article th{background:#efe9dc}
+article code{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:#efe9dc;padding:1px 5px}
+article pre{background:var(--ink);color:#e7dfd0;padding:16px 18px;overflow-x:auto;font-size:13px;line-height:1.5}
+article pre code{background:none;padding:0;color:inherit}
+article hr{border:none;border-top:1px solid var(--line);margin:32px 0}
+.backlink{margin-top:44px;font-size:14px}
+</style>
+</head><body>
+<div class="topbar"><div class="wrap"><span>Stories · rytjy</span><span><a href="../index.html">Case library</a> · <a href="https://github.com/rytjy">GitHub</a></span></div></div>
+<div class="wrap"><article>
+<p class="eyebrow" style="color:#6e6a63">协议缺陷 · 报告 → 修复合并</p>
+<h1>一个字段，两种失败：x402 `amount` 校验缺口</h1>
+<blockquote>
+<p>2026-11-15 报告 → 2026-11-16 修复合并。<code>#4281</code> → <code>#4291</code>。
+<strong>范围声明</strong>：这是<strong>服务端配置处理</strong>的 fail-fast / 错误报告缺口，不是客户端可控制的漏洞；客户端载荷侧由 <code>#4020</code> 覆盖。</p>
+</blockquote>
+<h2>背景</h2>
+<p>x402 是 HTTP 402 支付协议。<code>PaymentRequirements.amount</code> 按规范是「资产最小单位的十进制字符串」。</p>
+<h2>问题</h2>
+<p>字段声明为 <code>str</code>，从未校验。唯一的检查是 EVM exact facilitator 里的 <code>int(requirements.amount)</code>，而 <code>int()</code> 两个方向都错：</p>
+<table>
+<thead>
+<tr>
+<th>输入</th>
+<th>实际结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>"1000"</code></td>
+<td>正常进入 verify</td>
+</tr>
+<tr>
+<td><code>"1e4"</code> / <code>"10000.0"</code> / <code>"0x2710"</code></td>
+<td>抛裸 <code>ValueError</code>，逃出 <code>verify()</code></td>
+</tr>
+<tr>
+<td><code>"1_000"</code> / <code>"+1000"</code> / <code>" 1000 "</code></td>
+<td><strong>静默接受</strong>，按 1000 处理</td>
+</tr>
+</tbody>
+</table>
+<p>HTTP 层把异常转成 402，body 是原始 Python 消息：<code>{"error": "invalid literal for int() with base 10: '0.01'"}</code>——没有 <code>invalidReason</code>、没有字段名，客户端无法分支。这与规范 §9「match on the code, not the message」相反。</p>
+<h2>为什么这是真的</h2>
+<ul>
+<li>路由配置写成人单位（<code>amount: "0.01"</code>）时，第一次请求就炸，而不是启动时失败。</li>
+<li>调用方只看到 Python 文本，无法区分「配置错」和「支付失败」。</li>
+<li>同一个字段同时存在「静默接受非规范值」和「非十进制直接抛异常」两种失败模式。</li>
+</ul>
+<h2>最小复现（已执行）</h2>
+<p>x402 2.28.0 / Python 3.12；用 StubSigner 避免签名干扰，只测 amount 分支：</p>
+<pre><code class="language-python">scheme = ExactEvmScheme(StubSigner())
+for amt in [&quot;1000&quot;, &quot;1e4&quot;, &quot;10000.0&quot;, &quot;0x2710&quot;, &quot;1_000&quot;, &quot;+1000&quot;, &quot; 1000 &quot;]:
+    req, payload = build(amt)
+    try:
+        r = scheme.verify(payload, req)
+        print(amt, r.is_valid, r.invalid_reason)
+    except Exception as e:
+        print(amt, &quot;RAISED&quot;, type(e).__name__, e)
+</code></pre>
+<p>输出要点：<code>1e4</code> / <code>10000.0</code> / <code>0x2710</code> 抛 <code>ValueError</code>；<code>1_000</code> / <code>+1000</code> / <code>1000</code> 被接受后走到签名校验（返回 <code>invalid_exact_evm_failed_to_verify_signature</code>，说明 amount 分支已放过）。</p>
+<h2>修复</h2>
+<p><code>#4291</code> <code>fix(python): reject non-canonical exact EVM amounts</code>，2026-11-16T11:51Z 合并。</p>
+<h2>证据</h2>
+<ul>
+<li>Issue：https://github.com/x402-foundation/x402/issues/4281</li>
+<li>Fix：https://github.com/x402-foundation/x402/pull/4291</li>
+<li>报告：2026-11-15T13:03Z；合并：2026-11-16T11:51Z</li>
+</ul>
+<h2>可复用</h2>
+<p>任何「字符串金额」字段都应先做 canonical 校验（只允许 <code>^[0-9]+$</code>），再 <code>int()</code>；在启动/配置加载时校验，不要在请求路径上抛裸异常，也不要把 Python 异常文本直接当协议错误返回。</p>
+<p class="backlink"><a href="index.html">← 全部三篇</a> &nbsp;·&nbsp; <a href="https://github.com/rytjy">GitHub</a></p>
+</article></div>
+<footer><div class="wrap">Written from reproducible artefacts: public issues, merged pull requests, and a released package. Each page states its scope at the top. · <a href="../index.html">Backtest case library</a></div></footer>
+</body></html>
